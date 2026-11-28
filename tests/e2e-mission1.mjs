@@ -76,12 +76,12 @@ while (guard++ < 40) {
     case 'interrogation': {
       await type('Control, what is your favourite colour?');
       if (!extrasDone) { await type('repeat'); await type('pause'); if ((await cur()).state !== 'paused') fail('pause failed'); await type('continue'); if ((await cur()).state !== 'awaiting') fail('resume failed'); extrasDone = true; }
-      if (c.id === 'c3') { await type('What caused the blackout?'); await type('Who was alone with the diamond before the gala?'); }
+      if (c.id === 'c3') { await type('What caused the blackout?'); await page.screenshot({ path: `${shots}/3b-interrogation.png` }); await type('Who was alone with the diamond before the gala?'); }
       else { await page.click('#challenge .sugg button >> nth=0'); await idle(); await type('Where is Felix meeting the buyer tonight?'); await type('did he leave anything with you?'); }
       break;
     }
     case 'where_in_world':
-      if (c.id === 'c4') { await type('Control, is it Athens?'); const t = await caption(); if (!/Clue/.test(t) && !/clue/.test(t)) fail('wrong where-answer should add clue: ' + t); await type('Control, our final answer is Istanbul'); }
+      if (c.id === 'c4') { await type('Control, is it Athens?'); const n = await page.locator('#challenge ol li').count(); if (n < 2) fail('wrong where-answer should reveal another clue on the card'); await type('Control, our final answer is Istanbul'); }
       else await type('Control I think it\'s the underground cistern');
       break;
     case 'codebreaker': await type(`Control, ${c.data.variant.accept[0]}`); break;

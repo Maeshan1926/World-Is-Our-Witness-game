@@ -47,10 +47,10 @@ export const TYPE_LABEL = {
 
 const YES = ['Yes.', 'Affirmative.', 'Yes, it is.', 'Correct, yes.', 'That\'s a yes.'];
 const NO = ['No.', 'Negative.', 'No, it isn\'t.', 'That\'s a no.', 'Nope.'];
-const RIGHT = ['Spot on.', 'Correct.', 'Textbook detective work.', 'Exactly right.', 'Bang on. Nicely done.', 'Correct. I\'d applaud, but I\'m a voice in a phone.', 'That\'s it. The Chameleon will not enjoy hearing about this.'];
-const WRONG = ['Negative.', 'Not quite.', 'No. Somewhere, a villain just smirked.', 'Not that one.', 'Close only counts in horseshoes. Not it.', 'Negative. The Chameleon would be delighted.'];
-const LEAD_COOP = ['{lead}, take point on this one. {other}, back them up.', '{lead}, you lead this one.', '{other}, sit tight. {lead} has the first crack at this.', 'Both of you, put your heads together. {lead}, you give me the final answer.'];
-const LEAD_COMP = ['{lead}, this one is yours. {other}, no help unless it comes back around.', '{lead}, you\'re up. {other}, stay quiet. Easier said than done, I know.'];
+const RIGHT = ['Spot on.', 'Correct.', 'Textbook.', 'Exactly.', 'Bang on.', 'Correct. I\'d applaud, but I\'m a phone.'];
+const WRONG = ['Negative.', 'Not quite.', 'No. Somewhere, a villain smirks.', 'Not that one.'];
+const LEAD_COOP = ['{lead}, you lead.', '{lead}, take point.', '{lead}, your call on this one.'];
+const LEAD_COMP = ['{lead}, this one is yours.', '{lead}, you\'re up. {other}, no help.'];
 
 export class Engine {
   constructor({ mission, settings, io, profile = {}, seed, clock }) {
@@ -129,8 +129,8 @@ export class Engine {
     if (this.m.start) lines.push({ travel: this.m.start });
     if (this.m.start) this.visit(this.m.start);
     lines.push(this.L(this.s.mode === 'competitive'
-      ? 'This is a competitive mission. I\'ll alternate who leads each challenge, and points go to whoever cracks it. If the lead gets stuck, the other detective can steal.'
-      : 'This is a joint operation. Discuss everything out loud. When you\'re ready to answer, start with the word Control, so I know it\'s official.'));
+      ? 'Competitive rules. You take turns leading. Get stuck, and the other detective can steal.'
+      : 'Talk it over out loud. When you\'re ready to answer, start with the word Control.'));
     this.say(lines.concat(this.advance()));
   }
 
@@ -188,7 +188,6 @@ export class Engine {
         const loc = this.visit(d.travel);
         lines.push({ travel: d.travel }, { sfx: 'plane' });
         if (d.travelLine) lines.push(this.L(d.travelLine));
-        else if (loc) lines.push(this.L(`Destination confirmed: ${loc.name}, ${loc.country}.`));
       }
       if (!decision.play) {
         if (decision.why === 'time') lines.push(this.L(['We\'re racing the clock, so I\'ll fast-track this lead.', 'Time is tight. I\'ll summarise this part for you.']));
@@ -216,7 +215,7 @@ export class Engine {
     lines.push({ sfx: 'clue' }, { challenge: true });
     if (this.players.length > 1 && d.type !== 'choose_path') {
       if (this.s.mode === 'competitive') lines.push(this.L(LEAD_COMP));
-      else if (this.r() < 0.45) lines.push(this.L(LEAD_COOP));
+      else if (this.r() < 0.2) lines.push(this.L(LEAD_COOP));
     }
     const pres = H.present(this, this.cur);
     lines.push(...pres);
@@ -279,8 +278,7 @@ export class Engine {
     lines.push({ music: 'finale' });
     if (solved) (this.m.finale || []).forEach(t => lines.push(this.L(t)));
     else (this.m.finaleRevealed || this.m.finale || []).forEach(t => lines.push(this.L(t)));
-    lines.push(this.L('Here\'s the full solution.', 'control', { important: true }));
-    (this.m.solution || []).forEach(t => lines.push(this.L(t, 'control', { important: true })));
+    lines.push(this.L('The full case report is on your screen.'));
     const summary = this.summary(solved);
     lines.push({ complete: summary });
     this.summaryData = summary;
@@ -473,7 +471,7 @@ export class Engine {
       state: this.state, chapter: this.chapter, chapterName: CHAPTER_NAMES[this.chapter - 1] || '',
       elapsed: this.elapsed(), duration: this.s.duration, points: this.points, playerPoints: this.playerPoints,
       players: this.players, mode: this.s.mode, evidence: this.evidence, visited: this.visited,
-      challenge: c ? { id: c.id, type: c.d.type, typeLabel: TYPE_LABEL[c.d.type], title: this.fmt(c.d.title || ''), lead: c.owner, ...c.H.view(this, c) } : null,
+      challenge: c ? { id: c.id, type: c.d.type, typeLabel: TYPE_LABEL[c.d.type], title: this.fmt(c.d.title || ''), lead: c.owner, intro: [].concat(c.d.intro || []).map(t => this.fmt(t)).join(' '), ...c.H.view(this, c) } : null,
       done: this.done, adapt: this.tuning().adapt || null, summary: this.summaryData || null,
     };
   }
@@ -533,8 +531,9 @@ function explain(E, c, key = 'explain') {
 }
 function success(E, c) {
   const t = c.data.variant?.success ?? c.d.success;
-  const out = [E.L(RIGHT)];
-  if (t) (Array.isArray(t) ? t : [t]).forEach(x => out.push(E.L(x, x.startsWith?.('@') ? 'control' : 'control')));
+  const out = [];
+  if (!t || c.r() < 0.3) out.push(E.L(RIGHT));
+  if (t) (Array.isArray(t) ? t : [t]).forEach(x => out.push(E.L(x)));
   return out;
 }
 
@@ -547,7 +546,7 @@ const progressive = {
   },
   clueLines(E, c, from, to) {
     const out = [];
-    for (let i = from; i < to; i++) out.push(E.L(`Clue ${i + 1}: ${c.data.clues[i]}`, speakerOf(c), { important: true }));
+    for (let i = from; i < to; i++) out.push(E.L(c.data.clues[i], speakerOf(c), { important: true }));
     return out;
   },
   present(E, c) {
@@ -570,7 +569,7 @@ const progressive = {
     }
     if (c.data.shown < c.data.clues.length) {
       c.data.shown++;
-      return { kind: 'wrong', noAutoHint: true, lines: [E.L(WRONG), E.L('Next clue.'), ...progressive.clueLines(E, c, c.data.shown - 1, c.data.shown)] };
+      return { kind: 'wrong', noAutoHint: true, lines: [E.L(WRONG), ...progressive.clueLines(E, c, c.data.shown - 1, c.data.shown)] };
     }
     if (c.data.lastChance) return { kind: 'wrong', reveal: true, lines: [E.L(WRONG)] };
     c.data.lastChance = true;
@@ -602,7 +601,7 @@ const twenty = {
   },
   present(E, c) {
     const out = introLines(E, c);
-    out.push(E.L(`You have ${c.data.limit} yes or no questions. Ask away. When you think you know, make your guess.`));
+    out.push(E.L(c.data.limit === 20 ? 'Twenty yes or no questions. Go.' : `${c.data.limit} yes or no questions. Go.`));
     return out;
   },
   repeat(E, c) {
@@ -683,7 +682,7 @@ const twoTruths = {
     return c.data.st.map((s, i) => E.L(`${['One', 'Two', 'Three'][i]}. ${s.text}`, who, { important: true }));
   },
   present(E, c) {
-    return [...introLines(E, c), ...twoTruths.stLines(E, c), E.L(c.d.prompt || 'Two of those are true. One is a lie. Which is the lie?')];
+    return [...introLines(E, c), ...twoTruths.stLines(E, c), E.L(c.d.prompt || 'Which one is the lie?')];
   },
   repeat(E, c) { return [...twoTruths.stLines(E, c), E.L('Which one is the lie?')]; },
   answer(E, c, text, m) {
@@ -739,9 +738,9 @@ const oddOne = {
 
 const choosePath = {
   init(E, c) { c.data.opts = c.d.options; },
-  optLines(E, c) { return c.data.opts.map((o, i) => E.L(`Option ${i + 1}: ${o.label}.`)); },
+  optLines(E, c) { return c.data.opts.map((o, i) => E.L(`${i ? 'Or' : 'One'}: ${o.label}.`)); },
   present(E, c) {
-    return [...introLines(E, c), ...choosePath.optLines(E, c), E.L(c.d.prompt || `${E.leadPlayer()}, ${E.players.length > 1 ? 'you two decide' : 'you decide'}. Which lead do we follow?`)];
+    return [...introLines(E, c), ...choosePath.optLines(E, c), E.L(c.d.prompt || 'Your call.')];
   },
   repeat(E, c) { return [...choosePath.optLines(E, c), E.L('Which lead do we follow?')]; },
   choose(E, c, i) {
@@ -821,13 +820,14 @@ const deduction = {
   },
   hint: (E, c) => hintFrom(E, c),
   reveal(E, c) { return [E.L(c.d.answer, 'control', { important: true }), ...explain(E, c)]; },
-  view(E, c) { return { prompt: E.fmt(c.d.question), parts: c.data.parts.map((p, i) => ({ label: p.label, got: c.data.got.has(i) })) }; },
+  view(E, c) { return { evidence: E.evidence.map(e => `${e.name}: ${e.note}`), prompt: E.fmt(c.d.question), parts: c.data.parts.map((p, i) => ({ label: p.label, got: c.data.got.has(i) })) }; },
 };
 
 // ---- interrogation ----
 const interrogation = {
   init(E, c) {
     c.data.found = new Set();
+    c.data.heard = [];
     c.data.askedTopics = new Set();
     c.data.used = 0;
     c.data.max = E.tuning().interrogMax;
@@ -836,7 +836,7 @@ const interrogation = {
   present(E, c) {
     const out = introLines(E, c);
     if (c.d.opener) out.push(E.L(c.d.opener, c.d.character));
-    out.push(E.L(`Your goal: ${c.d.goal} Ask ${E.cast(c.d.character)?.short || 'them'} anything. Say done when you're finished.`));
+    out.push(E.L(`Find out ${c.d.goal.replace(/^find out /, '')}`));
     return out;
   },
   repeat(E, c) {
@@ -872,7 +872,9 @@ const interrogation = {
     c.data.used++;
     const again = c.data.askedTopics.has(best.id);
     c.data.askedTopics.add(best.id);
-    const out = [E.L(again && best.again ? best.again : best.say, c.d.character, { important: true })];
+    const reply = again && best.again ? best.again : best.say;
+    if (!again) c.data.heard.push(E.fmt(reply));
+    const out = [E.L(reply, c.d.character, { important: true })];
     if (best.key && !c.data.found.has(best.id)) {
       c.data.found.add(best.id);
       out.push({ sfx: 'evidence' });
@@ -910,7 +912,7 @@ const interrogation = {
   },
   view(E, c) {
     return {
-      character: c.d.character, goal: c.d.goal, found: c.d.topics.filter(t => c.data.found.has(t.id)).map(t => t.note),
+      character: c.d.character, goal: c.d.goal, heard: c.data.heard.slice(), found: c.d.topics.filter(t => c.data.found.has(t.id)).map(t => t.note),
       keysTotal: c.data.keys.length, questionsLeft: c.data.max - c.data.used,
       suggestions: c.d.topics.filter(t => !c.data.askedTopics.has(t.id) && t.ask).slice(0, 4).map(t => t.ask),
     };

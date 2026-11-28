@@ -8,7 +8,7 @@ import { WORLD_PATH } from './worldpath.js';
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const CONTROL_VOICE = { gender: 'm', accent: ['en-GB', 'en-AU', 'en-IE', 'en-US'], pitch: 0.95, rate: 1.0 };
+const CONTROL_VOICE = { gender: 'm', accent: ['en-GB', 'en-AU', 'en-IE', 'en-US'], pitch: 1, rate: 0.95 };
 
 const store = new Store();
 const voice = new Voice();
@@ -19,7 +19,7 @@ const TEST = params.has('test');
 
 const DEFAULTS = {
   p1: 'Dad', p2: 'Sienna', duration: 45, difficulty: 'detective', mode: 'coop', category: 'any', missionId: 'diamond',
-  narration: true, rate: 1, listenMode: 'auto', wakeWord: true, recLang: 'en-US', music: true, musicVol: 0.5, sfx: true,
+  narration: true, rate: 0.95, listenMode: 'auto', wakeWord: true, recLang: 'en-US', music: true, musicVol: 0.5, sfx: true,
   keepAwake: true, steering: false, ai: false, controlVoice: '', carMode: false,
 };
 const S = () => ({ ...DEFAULTS, ...store.settings });
@@ -136,6 +136,7 @@ function applySettings() {
   voice.enabled = s.narration;
   voice.rate = s.rate;
   voice.lang = s.recLang;
+  if (voice.controlVoiceName !== s.controlVoice) voice.resetCast();
   voice.controlVoiceName = s.controlVoice;
   audio.musicOn = s.music;
   audio.sfxOn = s.sfx;
@@ -419,7 +420,7 @@ function renderChallenge(c) {
   let body = '';
   const t = c.type;
   if (t === 'where_in_world' || t === 'who_am_i') {
-    body = `<ol>${c.clues.map(x => `<li>${esc(x)}</li>`).join('')}</ol><div class="qa">${c.clues.length} of ${c.totalClues} clues. Say hint for another.</div>`;
+    body = `<ol>${c.clues.map(x => `<li>${esc(x)}</li>`).join('')}</ol><div class="qa">${c.clues.length} of ${c.totalClues} clues · say "hint" for the next</div>`;
   } else if (t === 'twenty_questions') {
     body = `<div class="prompt">${esc(c.prompt)}</div><div class="counter">${c.questionsLeft} questions left</div>${c.log.map(l => `<div class="qa">${esc(l.q)} <b>${esc(l.a)}</b></div>`).join('')}`;
   } else if (t === 'two_truths_lie' || t === 'odd_one_out' || t === 'choose_path') {
@@ -429,15 +430,17 @@ function renderChallenge(c) {
   } else if (t === 'codebreaker') {
     body = `<div class="prompt">${esc(c.prompt)}</div>`;
   } else if (t === 'deduction') {
-    body = `<div class="prompt">${esc(c.prompt)}</div><div class="parts">${c.parts.length > 1 ? c.parts.map(p => `<span class="${p.got ? 'got' : ''}">${p.got ? '✓ ' : ''}${esc(p.label)}</span>`).join('') : ''}</div>`;
+    body = `<div class="prompt">${esc(c.prompt)}</div>${c.evidence.length ? `<details class="evlist"><summary>Evidence (${c.evidence.length})</summary><ul>${c.evidence.map(e => `<li>${esc(e)}</li>`).join('')}</ul></details>` : ''}<div class="parts">${c.parts.length > 1 ? c.parts.map(p => `<span class="${p.got ? 'got' : ''}">${p.got ? '✓ ' : ''}${esc(p.label)}</span>`).join('') : ''}</div>`;
   } else if (t === 'interrogation') {
     const ch = mission.cast[c.character];
     body = `<div class="qa"><b>${esc(ch?.name)}</b>, ${esc(ch?.role)}</div><div class="qa">Goal: ${esc(c.goal)}</div>
       <div class="counter">${c.found.length} / ${c.keysTotal} key facts · ${c.questionsLeft} questions left</div>
-      ${c.found.map(f => `<div class="qa">✓ ${esc(f)}</div>`).join('')}
+      ${c.heard.map(h => `<div class="said">“${esc(h)}”</div>`).join('')}
       <div class="sugg">${c.suggestions.map(s => `<button data-say="${esc(s)}">${esc(s)}</button>`).join('')}<button data-say="done">Done</button></div>`;
   }
-  el.innerHTML = `${lead}<div class="type">${esc(c.typeLabel)}</div><h3>${esc(c.title)}</h3>${body}`;
+  const intro = c.intro && t !== 'interrogation' ? `<p class="intro">${esc(c.intro)}</p>` : '';
+  el.innerHTML = `${lead}<div class="type">${esc(c.typeLabel)}</div><h3>${esc(c.title)}</h3>${intro}${body}`;
+  if (c.id !== renderChallenge.last) { el.scrollTop = 0; renderChallenge.last = c.id; } else el.scrollTop = el.scrollHeight;
 }
 
 // ---------------------------------------------------------------- map
@@ -612,7 +615,9 @@ function renderSettings() {
     <div class="panel"><h3>Voice</h3>
     ${row('Narration', 'Control reads everything aloud.', sw('narration'))}
     ${row('Speaking speed', 'Slower helps on noisy roads.', `<input type="range" min="0.8" max="1.25" step="0.05" value="${s.rate}" data-k="rate" data-num>`)}
-    ${row('Control\'s voice', 'Install Enhanced voices in iOS Settings, Accessibility, Spoken Content for better quality.', sel('controlVoice', [['', 'Automatic'], ...voices.map(v => [v.name, `${v.name} (${v.lang})`])]))}
+    ${voiceAdvice()}
+    ${row('Control\'s voice', 'Best voices are listed first.', sel('controlVoice', [['', 'Automatic (best available)'], ...voices.map(v => [v.name, `${v.name} (${v.lang})`])]))}
+    <button class="btn" id="btnPreview" style="margin-top:10px">Play a sample</button>
     ${row('Listening', `This device: ${caps.stt ? (caps.handsFreeReliable ? 'hands-free supported' : 'push-to-talk recommended') : 'no speech recognition'}.`, sel('listenMode', [['auto', 'Automatic'], ['handsfree', 'Hands-free'], ['ptt', 'Push-to-talk'], ['typing', 'Typing and taps']]))}
     ${row('Say "Control" to answer', 'Hands-free only. Lets you discuss without wrong guesses counting.', sw('wakeWord'))}
     ${row('Accent for listening', 'Match the speakers in the car.', sel('recLang', [['en-US', 'English (US)'], ['en-GB', 'English (UK)'], ['en-AU', 'English (Australia)'], ['en-CA', 'English (Canada)']]))}
@@ -638,7 +643,18 @@ function renderSettings() {
     applySettings();
     if (el.dataset.k === 'ai' && v) fetch('/api/control').then(r => r.json()).then(j => toast(j.enabled ? 'AI game master connected.' : 'Server has no API key yet. Scripted replies will be used.')).catch(() => toast('AI endpoint not reachable. Scripted replies will be used.'));
   }));
+  $('#btnPreview').onclick = () => { unlockMedia(); applySettings(); voice.cancel(); voice.preview(S().controlVoice || voice.voiceFor('control', CONTROL_VOICE)?.name); };
   $('#btnReset').onclick = () => { if (confirm('Erase all detective profiles, achievements and saved progress?')) { store.reset(); toast('All files shredded.'); renderSettings(); } };
+}
+
+function voiceAdvice() {
+  const best = voice.voices.length ? voice.voiceFor('control', CONTROL_VOICE) : null;
+  const q = best ? voice.quality(best) : 0;
+  if (q >= 2) return `<p class="fine" style="text-align:left">Using <b>${esc(best.name)}</b>, a high-quality voice.</p>`;
+  const how = caps.iOS
+    ? 'On iPhone: Settings › Accessibility › Spoken Content › Voices › English. Pick a voice such as Daniel (UK) or Ava (US) and download the <b>Enhanced</b> or <b>Premium</b> version. Then fully close and reopen Safari.'
+    : 'Install a natural or enhanced English voice in your device\'s text-to-speech settings, then reopen the browser.';
+  return `<p class="voice-status" style="margin:8px 0">The voice sounds robotic because this device only has basic voices${best ? ` (now: ${esc(best.name)})` : ''}. ${how}</p>`;
 }
 
 // ---------------------------------------------------------------- device helpers

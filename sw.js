@@ -1,5 +1,5 @@
 // Offline support: cache the app shell and all bundled missions on install.
-const VERSION = 'wiow-v1.0.0';
+const VERSION = 'wiow-v1.1.0';
 const SHELL = [
   './', './index.html', './styles.css', './manifest.webmanifest',
   './js/app.js', './js/engine.js', './js/matcher.js', './js/voice.js', './js/audio.js', './js/profile.js', './js/worldpath.js',

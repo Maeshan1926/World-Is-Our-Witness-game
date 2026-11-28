@@ -216,3 +216,19 @@ body.car .ctl { min-height: 110px; font-size: 16px; }
 body.car .ctl-row { display: grid; grid-template-columns: 1fr 1fr; padding: 0 10px; }
 body.car .ctl-row #btnEvidence, body.car .ctl-row #btnSuspects, body.car .ctl-row #btnSkip { display: none; }
 body.car .ctl-row .ctl { min-height: 64px; font-size: 15px; }
+
+/* readable clues */
+.card { font-size: 17px; }
+.card .intro { margin: 0 0 8px; line-height: 1.4; color: #3d3527; }
+.card ol li { font-size: 17px; }
+.card .said { font-family: var(--f-type); font-size: 16px; line-height: 1.4; border-left: 3px solid var(--red); padding: 4px 0 4px 10px; margin: 8px 0; }
+.evlist { margin-top: 10px; font-size: 15px; }
+.evlist summary { font-weight: 700; cursor: pointer; }
+/* car mode keeps the clue card for the passenger, drops the map and orb */
+body.car .card { display: block; font-size: 19px; }
+body.car .card h3 { font-size: 22px; }
+body.car .card .intro { display: none; }
+body.car .car-orb { display: none; }
+body.car .caption .txt { -webkit-line-clamp: 4; }
+.caption .txt { max-height: 7.5em; overflow-y: auto; }
+body.car .card:empty { display: none; }

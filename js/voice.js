@@ -4,7 +4,8 @@
 //  - recognition is single-shot and stops on silence, so hands-free mode restarts it
 //  - the mic and speaker conflict, so we never listen while speaking (half duplex)
 
-const NOVELTY = /(bells|bubbles|zarvox|whisper|bad news|good news|boing|cellos|organ|trinoids|wobble|jester|superstar|bahh|albert|hysterical|deranged|pipe)/i;
+// Novelty and Eloquence voices sound robotic. Never use them.
+const NOVELTY = /(bells|bubbles|zarvox|whisper|bad news|good news|boing|cellos|organ|trinoids|wobble|jester|superstar|bahh|albert|hysterical|deranged|pipe|fred|junior|kathy|princess|ralph|eddy|flo\b|grandma|grandpa|reed|rocko|sandy|shelley|nora|compact)/i;
 const FEMALE = /(samantha|karen|moira|tessa|fiona|victoria|serena|kate|martha|catherine|allison|ava|susan|zoe|nicky|veena|female|zira|hazel|libby|sonia|aria|jenny|natasha|clara|emma|amy|joanna|salli|kimberly|ivy|olivia|isha|lekha|sangeeta|karen|shelley|sandy|flo|grandma)/i;
 const MALE = /(daniel|alex|fred|arthur|oliver|rishi|aaron|tom|gordon|lee|male|david|mark|george|ryan|guy|ralph|evan|nathan|thomas|james|brian|matthew|joey|justin|russell|william|liam|eddy|reed|rocko|grandpa|noah)/i;
 
@@ -38,7 +39,7 @@ export class Voice {
     this.assigned = {};
   }
 
-  englishVoices() { return this.voices.map(v => ({ name: v.name, lang: v.lang })); }
+  englishVoices() { return this.voices.slice().sort((a, b) => this.quality(b) - this.quality(a)).map(v => ({ name: v.name, lang: v.lang })); }
 
   // iOS requires the first utterance inside a user gesture.
   unlock() {
@@ -59,24 +60,42 @@ export class Voice {
     if (prof.gender === 'm' && MALE.test(v.name)) s += 6;
     if (prof.gender === 'f' && MALE.test(v.name)) s -= 8;
     if (prof.gender === 'm' && FEMALE.test(v.name)) s -= 8;
-    if (/(premium|enhanced|natural|neural|online)/i.test(v.name)) s += 3;
-    if (v.localService) s += 1;
+    // quality first: a good voice with the wrong accent beats a robotic one
+    if (/premium/i.test(v.name)) s += 30;
+    else if (/(enhanced|neural|natural)/i.test(v.name)) s += 24;
+    else if (/^google/i.test(v.name) || /online/i.test(v.name)) s += 14;
+    if (/^(daniel|arthur|serena|kate|karen|samantha|ava|evan|zoe|tom|allison|susan|jamie|matilda|lee)\b/i.test(v.name)) s += 4;
     return s;
   }
 
-  // Pick a distinct voice per character where the device has enough voices.
+  quality(v) { return /premium/i.test(v.name) ? 3 : /(enhanced|neural|natural)/i.test(v.name) ? 2 : /^google|online/i.test(v.name) ? 1 : 0; }
+
+  // Control gets the best voice on the device. Characters get a different voice only
+  // when one of similar quality exists; otherwise they share Control's voice.
   voiceFor(key, prof) {
     if (!this.voices.length) return null;
-    if (key === 'control' && this.controlVoiceName) {
-      const v = this.voices.find(x => x.name === this.controlVoiceName);
-      if (v) return v;
-    }
     if (this.assigned[key]) return this.assigned[key];
-    const used = new Set(Object.values(this.assigned).map(v => v.name));
     const ranked = this.voices.slice().sort((a, b) => this.score(b, prof) - this.score(a, prof));
-    const v = ranked.find(x => !used.has(x.name)) || ranked[0];
-    this.assigned[key] = v;
-    return v;
+    if (key === 'control') {
+      const chosen = this.controlVoiceName && this.voices.find(x => x.name === this.controlVoiceName);
+      return (this.assigned.control = chosen || ranked[0]);
+    }
+    const control = this.voiceFor('control', { gender: 'm', accent: ['en-GB', 'en-AU', 'en-IE', 'en-US'] });
+    const used = new Set(Object.values(this.assigned).map(v => v.name));
+    const good = ranked.filter(v => this.quality(v) >= Math.max(1, this.quality(control)) && !used.has(v.name));
+    const pick = good.find(v => this.score(v, prof) > 0) || control;
+    this.assigned[key] = pick;
+    return pick;
+  }
+
+  // Short sample for the settings screen.
+  preview(name) {
+    const v = this.voices.find(x => x.name === name);
+    const save = this.assigned.control;
+    if (v) this.assigned.control = v;
+    const p = this.speak('Good evening, detectives. This is Control. Your mission, should you choose to accept it, starts now.', 'control', { pitch: 1, rate: 0.95 });
+    this.assigned.control = save;
+    return p;
   }
 
   resetCast() { this.assigned = {}; }
@@ -113,7 +132,7 @@ export class Voice {
       const u = new SpeechSynthesisUtterance(text);
       if (voice) { u.voice = voice; u.lang = voice.lang; } else u.lang = 'en-GB';
       u.rate = Math.max(0.6, Math.min(1.6, (prof.rate || 1) * this.rate));
-      u.pitch = Math.max(0.5, Math.min(1.8, prof.pitch || 1));
+      u.pitch = 1;
       u.onend = finish;
       u.onerror = finish;
       // Safari sometimes never fires onend. Fall back to an estimate.
