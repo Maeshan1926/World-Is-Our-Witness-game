@@ -1,0 +1,13 @@
+{
+  "name": "world-is-our-witness",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node tests/sim.mjs && node tests/matcher.test.mjs",
+    "e2e": "node tests/e2e-mission1.mjs",
+    "serve": "npx --yes http-server@14.1.1 -p 8080 -c-1 ."
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.0.0"
+  }
+}
